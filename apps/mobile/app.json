@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "LifeBeacon",
+    "slug": "lifebeacon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/app_icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.lifebeacon.app",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "bluetooth-central",
+          "bluetooth-peripheral",
+          "location"
+        ],
+        "NSCameraUsageDescription": "LifeBeacon, enkaz altında ışıklı SOS sinyali çakmak ve LED feneri yakabilmek için kamera flaşına erişim gerektirir.",
+        "NSMicrophoneUsageDescription": "LifeBeacon ses kaydı yapmaz.",
+        "NSLocationWhenInUseUsageDescription": "LifeBeacon, enkaz altında kurtarma ekiplerine kesin uydu koordinatlarınızı iletmek için GPS kullanır.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "LifeBeacon, deprem ve bina çökmesi anında son güvenli enkaz koordinatınızı kaydetmek için GPS kullanır.",
+        "NSBluetoothAlwaysUsageDescription": "LifeBeacon, afet ve enkaz anında hücresel ağ veya internet olmadan arama kurtarma ekiplerine acil durum sinyali iletmek için Bluetooth kullanır.",
+        "NSBluetoothPeripheralUsageDescription": "LifeBeacon fener modu ile ekran kapalıyken hayat sinyali yaymak için Bluetooth gereklidir."
+      }
+    },
+    "android": {
+      "package": "org.lifebeacon.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.FLASHLIGHT",
+        "android.permission.BLUETOOTH",
+        "android.permission.BLUETOOTH_ADMIN",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_ADVERTISE",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.WAKE_LOCK",
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-asset",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "LifeBeacon, enkaz altında ışıklı SOS sinyali çakmak ve LED feneri yakabilmek için kamera flaşına erişim gerektirir."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "LifeBeacon, deprem ve bina çökmesi anında son güvenli enkaz koordinatınızı kaydetmek için GPS kullanır."
+        }
+      ],
+      "expo-audio"
+    ]
+  }
+}

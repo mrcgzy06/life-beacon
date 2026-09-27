@@ -1,0 +1,18 @@
+{
+  "name": "@lifebeacon/web-radar",
+  "version": "1.0.0",
+  "description": "Interactive Web Radar & Debris Simulator for LifeBeacon",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@lifebeacon/core": "file:../../packages/core"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0",
+    "typescript": "^5.7.3"
+  }
+}

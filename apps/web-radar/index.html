@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LifeBeacon | Çevrimdışı BLE Enkaz & Afet Triyaj Radarı</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #070B12;
+      --bg-panel: #0D1321;
+      --border-color: #1E293B;
+      --accent-cyan: #0EA5E9;
+      --accent-purple: #A855F7;
+      --accent-emerald: #10B981;
+      --accent-red: #EF4444;
+      --accent-yellow: #F59E0B;
+      --accent-green: #22C55E;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, #0284C7, #38BDF8);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: white;
+      box-shadow: 0 0 16px rgba(14, 165, 233, 0.4);
+    }
+
+    .brand-title h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-title span {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .badge-protocol {
+      background-color: rgba(34, 197, 94, 0.15);
+      color: var(--accent-green);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background-color: #1E293B;
+      color: var(--text-main);
+      border: 1px solid #334155;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background-color: #334155;
+      border-color: var(--accent-cyan);
+    }
+
+    button.active {
+      background-color: #0369A1;
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(14, 165, 233, 0.4);
+    }
+
+    button.purple-active {
+      background-color: #7E22CE;
+      border-color: var(--accent-purple);
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.4);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .canvas-container {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background-color: #090D16;
+      border-right: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      display: block;
+    }
+
+    .canvas-overlay-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 16px;
+      background-color: rgba(13, 19, 33, 0.9);
+      border: 1px solid var(--border-color);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+      display: flex;
+      gap: 16px;
+    }
+
+    .sidebar {
+      background-color: var(--bg-panel);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-section-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      padding: 10px 14px 6px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .graph-panel {
+      padding: 10px 14px;
+      background-color: #090D16;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .graph-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    #graphCanvas {
+      width: 100%;
+      height: 50px;
+      background-color: #070B12;
+      border-radius: 4px;
+      border: 1px solid #1E293B;
+    }
+
+    /* 3D Trilateration Telemetry Banner */
+    .trilateration-banner {
+      background: linear-gradient(135deg, #064E3B, #0F172A);
+      border-bottom: 1px solid #059669;
+      padding: 8px 14px;
+      display: none;
+    }
+
+    .trilateration-banner.active {
+      display: block;
+    }
+
+    .tri-title {
+      font-size: 10px;
+      font-weight: 800;
+      color: #34D399;
+      letter-spacing: 0.5px;
+      font-family: 'JetBrains Mono', monospace;
+      margin-bottom: 4px;
+    }
+
+    .tri-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .tri-item {
+      background: rgba(0,0,0,0.4);
+      padding: 4px 6px;
+      border-radius: 4px;
+      text-align: center;
+    }
+
+    .tri-item span:first-child { color: #94A3B8; font-size: 9px; display: block; }
+    .tri-item span:last-child { color: #F8FAFC; font-weight: 700; }
+
+    .survivors-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .survivor-card {
+      background-color: #111827;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 10px 12px;
+      position: relative;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .survivor-card:hover, .survivor-card.selected {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
+    }
+
+    .survivor-card.red { border-left: 4px solid var(--accent-red); }
+    .survivor-card.yellow { border-left: 4px solid var(--accent-yellow); }
+    .survivor-card.green { border-left: 4px solid var(--accent-green); }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .priority-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .priority-tag.red { background: rgba(239, 68, 68, 0.2); color: #F87171; }
+    .priority-tag.yellow { background: rgba(245, 158, 11, 0.2); color: #FBBF24; }
+    .priority-tag.green { background: rgba(34, 197, 94, 0.2); color: #4ADE80; }
+
+    .dist-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    .vitals-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      font-size: 10px;
+      margin-bottom: 6px;
+    }
+
+    .vital-item {
+      background: #1E293B;
+      padding: 3px 6px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .vital-item span:first-child { color: var(--text-muted); }
+    .vital-item span:last-child { font-weight: 600; }
+
+    .flags-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+
+    .flag-chip {
+      font-size: 9px;
+      background: rgba(239, 68, 68, 0.15);
+      color: #FCA5A5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      padding: 2px 5px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+
+    .flag-chip.blue {
+      background: rgba(14, 165, 233, 0.2);
+      color: #7DD3FC;
+      border-color: rgba(14, 165, 233, 0.4);
+    }
+
+    .battery-bar-container {
+      background: #1E293B;
+      border-radius: 4px;
+      height: 5px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .battery-bar {
+      height: 100%;
+      background: var(--accent-green);
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9px;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 4px;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .phone-mockup {
+      width: 320px;
+      height: 540px;
+      background: #000000;
+      border: 4px solid #334155;
+      border-radius: 36px;
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.8), 0 0 20px rgba(14, 165, 233, 0.3);
+      position: relative;
+    }
+
+    .phone-notch {
+      width: 90px;
+      height: 16px;
+      background: #1E293B;
+      border-radius: 0 0 10px 10px;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .phone-screen {
+      color: white;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .fener-pulse {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: rgba(239, 68, 68, 0.2);
+      border: 2px solid #EF4444;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.8; }
+      50% { transform: scale(1.15); opacity: 0.3; }
+      100% { transform: scale(0.9); opacity: 0.8; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">RQ</div>
+      <div class="brand-title">
+        <h1>LifeBeacon Radar <span class="badge-protocol">LCP-v1 STANDARDI</span></h1>
+        <span>Enkaz & Afet Çevrimdışı Triyaj Sistemi (Sıfır İnternet / Sıfır SIM)</span>
+      </div>
+    </div>
+
+    <div class="top-controls">
+      <button id="btnTriangulation">
+        <span>📐</span> 3D Triangülasyon: KAPALI
+      </button>
+      <button id="btnSimShock" style="border-color: #EF4444;">
+        <span>⚡</span> Deprem Sarsıntısı Simüle Et
+      </button>
+      <button id="btnSimAcoustic" style="border-color: #38BDF8;">
+        <span>🔨</span> Taşa Vurma Sesi Gönder
+      </button>
+      <button id="btnAudioToggle" class="active">
+        <span id="audioIcon">🔊</span> Sesli Geiger: AÇIK
+      </button>
+      <button id="btnSurvivorModal">
+        📱 Telefon Feneri
+      </button>
+      <button id="btnResetScenario">
+        🔄 Senaryo Sıfırla
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="canvas-container">
+      <canvas id="radarCanvas"></canvas>
+      <div class="canvas-overlay-hint">
+        <div>💡 <b>Arama Problarını</b> sürükleyerek kazazedeleri tarayın.</div>
+        <div id="hintTriangulation" style="color: #34D399; display: none;">
+          🎯 3 Probla 3D Triangülasyon Aktif: Derinlik (Z) koordinatı hesaplanıyor.
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <!-- 3D Trilateration Telemetry Banner -->
+      <div class="trilateration-banner" id="triBanner">
+        <div class="tri-title">🎯 3D ÇOKLU TRİANGÜLASYON KİLİDİ</div>
+        <div class="tri-grid">
+          <div class="tri-item">
+            <span>KONUM (X, Y)</span>
+            <span id="triCoords">-</span>
+          </div>
+          <div class="tri-item">
+            <span>DERİNLİK (Z)</span>
+            <span id="triDepth" style="color: #34D399;">-</span>
+          </div>
+          <div class="tri-item">
+            <span>HATA PAYI</span>
+            <span id="triError">-</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section-title">
+        <span>SİNYAL STABİLİZASYONU (1D KALMAN)</span>
+        <span style="color: #38BDF8;">● Filtreli</span>
+        <span style="color: #F87171;">● Ham</span>
+      </div>
+
+      <div class="graph-panel">
+        <div class="graph-labels">
+          <span id="labelRawRssi">Ham: - dBm</span>
+          <span id="labelFilteredRssi" style="color: #38BDF8;">Kalman: - dBm</span>
+        </div>
+        <canvas id="graphCanvas"></canvas>
+      </div>
+
+      <div class="sidebar-section-title">
+        <span>ENKAZ TRİYAJ LİSTESİ</span>
+        <span id="detectedCountBadge" class="badge-protocol" style="background: rgba(14, 165, 233, 0.2); color: #38BDF8;">0 Kazazede</span>
+      </div>
+
+      <div class="survivors-list" id="survivorsList">
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="phoneModal">
+    <div class="phone-mockup">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="fener-pulse">📡</div>
+        <h2 style="font-size: 15px; color: #EF4444; font-weight: 700;">FENER YAYINI AKTİF</h2>
+        <p style="font-size: 11px; color: #94A3B8; line-height: 1.4;">
+          Ekran karartıldı. 72 saat boyunca her 2 saniyede 17 baytlık BLE çığlık paketi yayılıyor.
+        </p>
+        <div style="background: #111827; border: 1px solid #1E293B; border-radius: 8px; padding: 10px; text-align: left; font-size: 11px; font-family: 'JetBrains Mono', monospace;">
+          <div style="color: #38BDF8; margin-bottom: 4px;">[LCP-v1 HEX YAYIN]:</div>
+          <div id="mockupHexDump" style="color: #22C55E; word-break: break-all;">52 51 10 DE AD BE EF 0B 11 55 40 00 00 01 00 29 B1</div>
+        </div>
+      </div>
+      <button id="btnCloseModal" style="width: 100%; justify-content: center; background: #EF4444; border-color: #DC2626;">
+        Simülasyonu Kapat
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
