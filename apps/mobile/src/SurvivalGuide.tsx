@@ -4,7 +4,7 @@
  * Crush syndrome, respiratory dust protection, hypothermia, acoustic tapping rhythms.
  */
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,8 +14,34 @@ import {
   StatusBar,
   Image,
 } from 'react-native';
+import {
+  startTappingRhythmGuide,
+  stopTappingRhythmGuide,
+} from './services/audioWhistle';
 
 export const SurvivalGuide: React.FC<{ onClose?: () => void }> = ({ onClose }) => {
+  const [rhythmActive, setRhythmActive] = useState<boolean>(false);
+  const [activeBeat, setActiveBeat] = useState<number>(-1);
+
+  useEffect(() => {
+    return () => {
+      stopTappingRhythmGuide();
+    };
+  }, []);
+
+  const toggleRhythmGuide = () => {
+    if (rhythmActive) {
+      stopTappingRhythmGuide();
+      setRhythmActive(false);
+      setActiveBeat(-1);
+    } else {
+      setRhythmActive(true);
+      startTappingRhythmGuide((beatIndex, isPause) => {
+        setActiveBeat(isPause ? -1 : beatIndex);
+      });
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#070B12" />
@@ -86,6 +112,28 @@ export const SurvivalGuide: React.FC<{ onClose?: () => void }> = ({ onClose }) =
             <Text style={styles.codeSub}>↓ (1 saniye bekle)</Text>
             <Text style={styles.codeText}>3 VURUŞ (TAK-TAK-TAK)</Text>
             <Text style={styles.codeWait}>⏱️ 10 SANİYE DİNLE VE TEKRARLA</Text>
+
+            {/* İnteraktif 3-3-3 Vurma Ritmi Metronomu */}
+            <View style={styles.rhythmDotsRow}>
+              {[0, 1, 2].map((idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.rhythmDot,
+                    rhythmActive && activeBeat === idx ? styles.rhythmDotActive : null,
+                  ]}
+                />
+              ))}
+            </View>
+            <TouchableOpacity
+              style={[styles.rhythmBtn, rhythmActive ? styles.rhythmBtnStop : null]}
+              onPress={toggleRhythmGuide}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.rhythmBtnText}>
+                {rhythmActive ? '⏹️ RİTİM REHBERİNİ DURDUR' : '🔊 3-3-3 VURMA RİTMİNİ DİNLE'}
+              </Text>
+            </TouchableOpacity>
           </View>
           <Text style={styles.cardTextFoot}>
             • Akustik cihazlar rastgele gürültüyü değil, bu matematiksel ritmi tespit eder.
@@ -432,6 +480,43 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     marginTop: 6,
     letterSpacing: 0.5,
+  },
+  rhythmDotsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  rhythmDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  rhythmDotActive: {
+    backgroundColor: '#38BDF8',
+    borderColor: '#BAE6FD',
+  },
+  rhythmBtn: {
+    backgroundColor: 'rgba(14, 165, 233, 0.16)',
+    borderWidth: 1,
+    borderColor: '#0284C7',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 2,
+  },
+  rhythmBtnStop: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: '#EF4444',
+  },
+  rhythmBtnText: {
+    color: '#F8FAFC',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   footerNote: {
     color: '#475569',

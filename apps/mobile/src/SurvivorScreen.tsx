@@ -26,9 +26,11 @@ import {
   Image,
   Animated,
   Easing,
+  Platform,
 } from 'react-native';
 import {
   BloodGroup,
+  BloodGroupLabels,
   AgeGroup,
   PowerSaveMode,
   calculatePowerBudget,
@@ -57,6 +59,19 @@ import {
   triggerRescueCallDetected,
 } from './services/acousticListener';
 
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+
+function mapIceBloodGroupToEnum(label: string): BloodGroup {
+  const normalized = label.trim().toUpperCase();
+  const entries = Object.entries(BloodGroupLabels) as [string, string][];
+  for (const [key, val] of entries) {
+    if (val.toUpperCase() === normalized) {
+      return Number(key) as BloodGroup;
+    }
+  }
+  return BloodGroup.UNKNOWN;
+}
+
 export const SurvivorScreen: React.FC = () => {
   // 1. Acil Durum ve Flaş Kontrol Durumları
   const [isPanicActive, setIsPanicActive] = useState<boolean>(false);
@@ -79,7 +94,7 @@ export const SurvivorScreen: React.FC = () => {
   const [powerMode, setPowerMode] = useState<PowerSaveMode>(PowerSaveMode.SURVIVAL_72H);
   const [whistlePlaying, setWhistlePlaying] = useState<boolean>(false);
   const [showGuide, setShowGuide] = useState<boolean>(false);
-  const [batteryPercent] = useState<number>(82); // Örnek cihaz pili
+  const [batteryPercent, setBatteryPercent] = useState<number>(82);
 
   // 4. Tıbbi Kimlik (ICE) ve Afet Sensörleri
   const [showIceModal, setShowIceModal] = useState<boolean>(false);
@@ -111,44 +126,50 @@ export const SurvivorScreen: React.FC = () => {
     userSelectedMode: powerMode,
   });
 
-  // Nabız / Radyo Dalgası Animasyon Döngüsü
+  // Nabız / Radyo Dalgası Animasyon Döngüsü (Cleanup garantili, Web & Native uyumlu)
   useEffect(() => {
-    if (isPanicActive) {
-      Animated.loop(
-        Animated.parallel([
-          Animated.sequence([
-            Animated.timing(pulseAnim, {
-              toValue: 1.08,
-              duration: 800,
-              easing: Easing.out(Easing.ease),
-              useNativeDriver: true,
-            }),
-            Animated.timing(pulseAnim, {
-              toValue: 1,
-              duration: 800,
-              easing: Easing.in(Easing.ease),
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.sequence([
-            Animated.timing(ringAnim, {
-              toValue: 1,
-              duration: 1600,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            }),
-            Animated.timing(ringAnim, {
-              toValue: 0,
-              duration: 0,
-              useNativeDriver: true,
-            }),
-          ]),
-        ])
-      ).start();
-    } else {
+    if (!isPanicActive) {
       pulseAnim.setValue(1);
       ringAnim.setValue(0);
+      return;
     }
+
+    const loop = Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.08,
+            duration: 800,
+            easing: Easing.out(Easing.ease),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 800,
+            easing: Easing.in(Easing.ease),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+        Animated.sequence([
+          Animated.timing(ringAnim, {
+            toValue: 1,
+            duration: 1600,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(ringAnim, {
+            toValue: 0,
+            duration: 0,
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+      ])
+    );
+    loop.start();
+
+    return () => {
+      loop.stop();
+    };
   }, [isPanicActive]);
 
   // 1. Bluetooth Beacon & GPS Servisini Başlat
@@ -190,9 +211,47 @@ export const SurvivorScreen: React.FC = () => {
     beaconServiceRef.current?.setPowerMode(powerMode, batteryPercent);
   }, [powerMode, batteryPercent]);
 
-  // ICE Profilini Yükle
+  const applyIceProfileSync = (data: IceProfile) => {
+    setIceProfile(data);
+    const mappedBlood = mapIceBloodGroupToEnum(data.bloodGroup);
+    if (mappedBlood !== BloodGroup.UNKNOWN) {
+      setBloodGroup(mappedBlood);
+    }
+    if (data.chronicDiseases.trim().length > 0) {
+      setHasChronic(true);
+    }
+  };
+
+  // ICE Profilini Yükle ve BLE Fenerine Senkronize Et
   useEffect(() => {
-    loadIceProfile().then((data) => setIceProfile(data));
+    loadIceProfile().then(applyIceProfileSync);
+  }, []);
+
+  // Gerçek Cihaz Pil Seviyesi Takibi (Web Battery Status API destekliyorsa)
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const nav = (globalThis as any).navigator;
+    if (!nav || typeof nav.getBattery !== 'function') return;
+
+    let batteryObj: any = null;
+    const syncBattery = () => {
+      if (batteryObj && typeof batteryObj.level === 'number') {
+        setBatteryPercent(Math.max(1, Math.round(batteryObj.level * 100)));
+      }
+    };
+
+    nav
+      .getBattery()
+      .then((bat: any) => {
+        batteryObj = bat;
+        syncBattery();
+        bat.addEventListener?.('levelchange', syncBattery);
+      })
+      .catch(() => {});
+
+    return () => {
+      batteryObj?.removeEventListener?.('levelchange', syncBattery);
+    };
   }, []);
 
   // Deprem Erken Uyarı ve Sarsıntı Sensörünü Yönet (Türkiye EEW Algoritması)
@@ -230,15 +289,18 @@ export const SurvivorScreen: React.FC = () => {
 
   const handleConfirmShockSos = async () => {
     setEarthquakeAlert(null);
+    setIsTrapped(true);
     if (!isPanicActive) {
       await ensureCameraPermission();
       beaconServiceRef.current?.startBroadcasting(batteryPercent, false);
       setIsPanicActive(true);
       setSosStrobe(true);
     }
+    const ok = await startContinuousWhistle();
+    if (ok) setWhistlePlaying(true);
   };
 
-  // 2. KESİNTİSİZ EKO-ÇAKAR SOS KONTROLCÜSÜ (Pil Dostu 40ms Darbe)
+  // 2. KESİNTİSİZ EKO-ÇAKAR SOS KONTROLCÜSÜ (Pil Dostu 40ms Darbe, Leak-Safe)
   useEffect(() => {
     if (!isStrobeActive) {
       setStrobeFlashState(false);
@@ -251,16 +313,18 @@ export const SurvivorScreen: React.FC = () => {
     activateKeepAwakeAsync();
     setStrobeFlashState(true);
 
+    let offTimer: ReturnType<typeof setTimeout> | null = null;
     const intervalMs = isEcoFlash ? 1800 : 400;
     const interval = setInterval(() => {
       setStrobeFlashState(true);
-      setTimeout(() => {
+      offTimer = setTimeout(() => {
         setStrobeFlashState(false);
       }, isEcoFlash ? 40 : 200);
     }, intervalMs);
 
     return () => {
       clearInterval(interval);
+      if (offTimer) clearTimeout(offTimer);
     };
   }, [isStrobeActive, isBlackScreenLocked, isEcoFlash]);
 
@@ -410,7 +474,7 @@ export const SurvivorScreen: React.FC = () => {
       <IceCardModal
         visible={showIceModal}
         onClose={() => setShowIceModal(false)}
-        onProfileUpdated={(p) => setIceProfile(p)}
+        onProfileUpdated={applyIceProfileSync}
       />
 
       {/* Türkiye Deprem Erken Uyarı ve Acil Durum Modalı (Google/AFAD Standartlarında) */}
@@ -456,6 +520,25 @@ export const SurvivorScreen: React.FC = () => {
                 : 'UYDU KONUMU: Uydulardan GPS Taranıyor (İnternetsiz)...'}
             </Text>
             <View style={styles.gpsStatusDot} />
+          </View>
+
+          {/* Türkiye Deprem Erken Uyarı Durum & Hızlı Test Şeridi */}
+          <View style={styles.eewStatusStrip}>
+            <View style={styles.eewStatusLeft}>
+              <Text style={styles.eewStatusIcon}>{shockMonitoringEnabled ? '🛡️' : '⏸️'}</Text>
+              <Text style={styles.eewStatusText}>
+                {shockMonitoringEnabled
+                  ? 'DEPREM ERKEN UYARI (P-DALGASI) AKTİF'
+                  : 'DEPREM ERKEN UYARI SENSÖRÜ KAPALI'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.eewQuickTestBtn}
+              onPress={() => simulateEarlyWarning(5.8, 12)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.eewQuickTestText}>TEST ET ▸</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -819,6 +902,31 @@ export const SurvivorScreen: React.FC = () => {
                   thumbColor={hasChronic ? '#F59E0B' : '#64748B'}
                   trackColor={{ false: '#334155', true: '#B45309' }}
                 />
+              </View>
+
+              {/* Yanımdaki Kişi Sayısı (LCP-v1 Protokolü: 0 - 7 kişi) */}
+              <View style={styles.sensorRow}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={styles.sensorLabel}>Yanımdaki Kişi Sayısı:</Text>
+                  <Text style={styles.sensorSub}>Enkazda sizinle birlikte bulunan ek kişi sayısı</Text>
+                </View>
+                <View style={styles.stepperRow}>
+                  <TouchableOpacity
+                    style={styles.stepperBtn}
+                    onPress={() => setCompanions((c) => Math.max(0, c - 1))}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.stepperBtnText}>−</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.stepperValue}>+{companions}</Text>
+                  <TouchableOpacity
+                    style={styles.stepperBtn}
+                    onPress={() => setCompanions((c) => Math.min(7, c + 1))}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.stepperBtnText}>+</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {/* İlk Yardım Rehberi Butonu */}
@@ -1446,5 +1554,73 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     marginTop: 8,
     marginBottom: 16,
+  },
+  eewStatusStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+    gap: 8,
+  },
+  eewStatusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  eewStatusIcon: {
+    fontSize: 13,
+  },
+  eewStatusText: {
+    color: '#FDE68A',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    flexShrink: 1,
+  },
+  eewQuickTestBtn: {
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  eewQuickTestText: {
+    color: '#FBBF24',
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepperBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnText: {
+    color: '#F8FAFC',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  stepperValue: {
+    color: '#38BDF8',
+    fontSize: 13,
+    fontWeight: '900',
+    fontFamily: 'monospace',
+    minWidth: 26,
+    textAlign: 'center',
   },
 });

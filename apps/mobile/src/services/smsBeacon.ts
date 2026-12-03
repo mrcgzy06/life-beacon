@@ -64,6 +64,16 @@ export async function sendEmergencySms(data: EmergencySmsData): Promise<boolean>
   const separator = Platform.OS === 'ios' ? '&' : '?';
   const url = `sms:${recipient}${separator}body=${body}`;
 
+  // Web tarayıcılarında sms: bağlantısı yanında metni panoya da kopyala (kesintisiz yedek)
+  if (Platform.OS === 'web') {
+    try {
+      const nav = (globalThis as any).navigator;
+      if (nav?.clipboard?.writeText) {
+        await nav.clipboard.writeText(bodyText);
+      }
+    } catch {}
+  }
+
   try {
     const supported = await Linking.canOpenURL(url);
     if (supported) {
@@ -76,6 +86,6 @@ export async function sendEmergencySms(data: EmergencySmsData): Promise<boolean>
     }
   } catch (err) {
     console.error('[SMS Beacon] SMS uygulamasi baslatilamadi:', err);
-    return false;
+    return Platform.OS === 'web';
   }
 }
